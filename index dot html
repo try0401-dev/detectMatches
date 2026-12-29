@@ -1,1 +1,720 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Melodic Drop - MVP Single-File Demo</title>
+  <style>
+    :root {
+      --bg: #161822;
+      --panel: #1e2130;
+      --cell-a: #222638;
+      --cell-b: #272b3f;
+      --text: #eef1f7;
+      --muted: #9aa3b8;
+      --drum: #ff5e5b;
+      --bass: #00a896;
+      --melody: #ffd166;
+      --chord: #6c63ff;
+      --fx: #e0fbfc;
+      --beat-intensity: 0;
+      --beat-color: rgba(224, 251, 252, 0.25);
+    }
 
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      background: radial-gradient(circle at top, #20253a, var(--bg) 65%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 440px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+
+    .mode-switch { display: flex; gap: 6px; }
+
+    button {
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #2b3046;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    button.active {
+      background: #485482;
+      border-color: #9bb0ff;
+      font-weight: 600;
+    }
+
+    .status-bar {
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .layers { display: flex; gap: 6px; flex-wrap: wrap; }
+    .layers button.off { opacity: 0.38; text-decoration: line-through; }
+
+    .board-frame {
+      position: relative;
+      background: #121520;
+      border-radius: 16px;
+      padding: 8px;
+      border: 2px solid rgba(224, 251, 252, calc(0.14 + var(--beat-intensity) * 0.45));
+      box-shadow: 0 0 calc(8px + var(--beat-intensity) * 18px) var(--beat-color);
+      touch-action: none;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+    }
+
+    .cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      position: relative;
+      user-select: none;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .cell:nth-child(even) { background: var(--cell-b); }
+    .cell:nth-child(odd) { background: var(--cell-a); }
+    .cell.accent { outline: 2px dashed rgba(255, 209, 102, 0.72); outline-offset: -3px; }
+    .cell.selected { transform: scale(0.92); box-shadow: inset 0 0 0 2px #fff; }
+    .cell.pop { transform: scale(1.2); opacity: 0; }
+
+    .piece {
+      width: 72%;
+      height: 72%;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #121520;
+    }
+    .piece.drum { background: var(--drum); border-radius: 8px; }
+    .piece.bass { background: var(--bass); clip-path: polygon(0 0, 100% 0, 50% 100%); padding-bottom: 8px; }
+    .piece.melody { background: var(--melody); border-radius: 999px; }
+    .piece.chord { background: var(--chord); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0% 50%); color: #fff; }
+    .piece.fx { background: var(--fx); transform: rotate(45deg); border-radius: 4px; }
+    .piece.fx span { transform: rotate(-45deg); }
+
+    .piece.special-line_h::after,
+    .piece.special-line_v::after,
+    .piece.special-bomb::after,
+    .piece.special-fever::after {
+      position: absolute;
+      inset: 2px;
+      border-radius: 8px;
+      border: 2px solid #fff;
+      pointer-events: none;
+      content: "";
+    }
+
+    footer {
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .toast { color: var(--melody); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="mode-switch">
+        <button id="btnModeStage" class="active">① ステージ</button>
+        <button id="btnModeChill">③ チル</button>
+      </div>
+      <div class="row" style="gap:4px;">
+        <button id="btnAudio">▶ 音開始</button>
+        <button id="btnMute">🔊</button>
+      </div>
+    </header>
+
+    <section class="status-bar" id="statusPanel"></section>
+
+    <div class="board-frame" id="boardFrame">
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <footer>
+      <span id="telemetry">Sync: --% | Combo: 0</span>
+      <span class="toast" id="toast">タップ/スワイプで入替</span>
+    </footer>
+  </div>
+
+  <script>
+    const ROWS = 7;
+    const COLS = 6;
+    const PARTS = ["drum", "bass", "melody", "chord"];
+    const PART_LABELS = { drum: "DR", bass: "BA", melody: "ME", chord: "CH", fx: "FX" };
+    const PART_COLORS = {
+      drum: "rgba(255,94,91,0.45)",
+      bass: "rgba(0,168,150,0.45)",
+      melody: "rgba(255,209,102,0.55)",
+      chord: "rgba(108,99,255,0.45)",
+      fx: "rgba(224,251,252,0.45)",
+    };
+
+    const TEST_SONG = {
+      id: "track_01_sunrise",
+      title: "Track 01 / Morning Pulse",
+      bpm: 100,
+      scale: [0, 2, 4, 7, 9, 12],
+      subdivision: 8,
+      sections: [
+        {
+          id: "sec_intro",
+          label: "Intro",
+          movesLimit: 18,
+          goals: [
+            { type: "clear_part", part: "melody", targetCount: 9, currentCount: 0 },
+            { type: "clear_accent", targetCount: 2, currentCount: 0 },
+          ],
+        },
+        {
+          id: "sec_chorus",
+          label: "Chorus",
+          movesLimit: 20,
+          goals: [
+            { type: "clear_part", part: "chord", targetCount: 12, currentCount: 0 },
+            { type: "clear_part", part: "drum", targetCount: 12, currentCount: 0 },
+          ],
+        },
+      ],
+    };
+
+    class MinimalSynthEngine {
+      constructor() {
+        this.ctx = null;
+        this.master = null;
+        this.muted = false;
+        this.layers = { drum: true, bass: true, melody: true, chord: true, fx: true };
+      }
+      async unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = this.muted ? 0 : 0.35;
+          this.master.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === "suspended") await this.ctx.resume();
+        return this.ctx;
+      }
+      now() { return this.ctx ? this.ctx.currentTime : 0; }
+      setMuted(m) {
+        this.muted = m;
+        if (this.master && this.ctx) {
+          this.master.gain.setTargetAtTime(m ? 0 : 0.35, this.ctx.currentTime, 0.02);
+        }
+      }
+      setLayer(part, enabled) { this.layers[part] = enabled; }
+      play(ev) {
+        if (!this.ctx || !this.master || this.muted || !this.layers[ev.part]) return;
+        const t = Math.max(this.ctx.currentTime, ev.scheduledAtSec);
+        const boost = (ev.accent ? 1.25 : 1) * (ev.syncRating === "hit" ? 1.1 : 0.85);
+        if (ev.part === "drum") {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.frequency.setValueAtTime(140, t);
+          osc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.45 * boost, t + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          osc.connect(g); g.connect(this.master);
+          osc.start(t); osc.stop(t + 0.2);
+        } else {
+          const freq = 440 * Math.pow(2, (ev.midiNote - 69) / 12);
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = ev.part === "bass" ? "triangle" : ev.part === "chord" ? "sine" : "sine";
+          osc.frequency.setValueAtTime(freq, t);
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime((ev.part === "bass" ? 0.26 : 0.2) * boost, t + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, t + (ev.part === "chord" ? 0.42 : 0.22));
+          osc.connect(g); g.connect(this.master);
+          osc.start(t); osc.stop(t + 0.45);
+        }
+      }
+    }
+
+    class EighthNoteQuantizer {
+      constructor(bpm, scale, anchorSec) {
+        this.bpm = bpm;
+        this.scale = scale;
+        this.anchorSec = anchorSec;
+        this.slotVoices = new Map();
+        this.hits = 0;
+        this.total = 0;
+      }
+      stepSec() { return 60 / this.bpm / 2; }
+      setBpm(bpm, nowSec) {
+        const prev = this.stepSec();
+        const elapsed = (nowSec - this.anchorSec) / prev;
+        this.bpm = bpm;
+        this.anchorSec = nowSec - elapsed * this.stepSec();
+      }
+      quantize(ev) {
+        const step = this.stepSec();
+        const raw = ev.triggeredAtSec + (ev.arpeggioStep || 0) * step * 0.5;
+        const slot = Math.ceil(Math.max(0, raw - this.anchorSec) / step);
+        const scheduledAtSec = this.anchorSec + slot * step;
+        const used = this.slotVoices.get(slot) || 0;
+        if (used >= 5) return null;
+        this.slotVoices.set(slot, used + 1);
+        const syncRating = Math.abs(scheduledAtSec - raw) <= 0.08 ? "hit" : "soft_snap";
+        this.total++;
+        if (syncRating === "hit") this.hits++;
+        const deg = this.scale[ev.comboIndex % this.scale.length];
+        const baseMidi = ev.part === "bass" ? 48 : ev.part === "chord" ? 60 : 72;
+        return { ...ev, scheduledAtSec, syncRating, midiNote: baseMidi + deg };
+      }
+      syncRate() { return this.total === 0 ? 100 : Math.round((this.hits / this.total) * 100); }
+    }
+
+    function detectMatches(grid) {
+      const runs = new Map();
+      const k = (r, c) => `${r},${c}`;
+      for (let r = 0; r < ROWS; r++) {
+        let c = 0;
+        while (c < COLS) {
+          let e = c + 1;
+          while (e < COLS && grid[r][e].part === grid[r][c].part) e++;
+          if (e - c >= 3) {
+            for (let i = c; i < e; i++) {
+              const prev = runs.get(k(r, i)) || { part: grid[r][i].part, h: 0, v: 0 };
+              prev.h = Math.max(prev.h, e - c);
+              runs.set(k(r, i), prev);
+            }
+          }
+          c = e;
+        }
+      }
+      for (let c = 0; c < COLS; c++) {
+        let r = 0;
+        while (r < ROWS) {
+          let e = r + 1;
+          while (e < ROWS && grid[e][c].part === grid[r][c].part) e++;
+          if (e - r >= 3) {
+            for (let i = r; i < e; i++) {
+              const prev = runs.get(k(i, c)) || { part: grid[i][c].part, h: 0, v: 0 };
+              prev.v = Math.max(prev.v, e - r);
+              runs.set(k(i, c), prev);
+            }
+          }
+          r = e;
+        }
+      }
+      const visited = new Set();
+      const clusters = [];
+      for (const [key, info] of runs.entries()) {
+        if (visited.has(key)) continue;
+        const [sr, sc] = key.split(",").map(Number);
+        const q = [[sr, sc]];
+        visited.add(key);
+        const cells = [];
+        let hasH = false, hasV = false, maxRun = 3;
+        while (q.length) {
+          const [r, c] = q.shift();
+          cells.push({ r, c });
+          const infoCur = runs.get(k(r, c));
+          if (infoCur.h >= 3) hasH = true;
+          if (infoCur.v >= 3) hasV = true;
+          maxRun = Math.max(maxRun, infoCur.h, infoCur.v);
+          for (const [nr, nc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]) {
+            if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+            const nk = k(nr, nc);
+            if (visited.has(nk)) continue;
+            const nInfo = runs.get(nk);
+            if (!nInfo || nInfo.part !== info.part) continue;
+            visited.add(nk);
+            q.push([nr, nc]);
+          }
+        }
+        const suggestedSpecial = maxRun >= 5 ? "fever" : (hasH && hasV) ? "bomb" : hasH ? "line_v" : hasV ? "line_h" : "none";
+        clusters.push({ part: info.part, cells, suggestedSpecial });
+      }
+      return clusters;
+    }
+
+    const synth = new MinimalSynthEngine();
+    const state = {
+      mode: "stage",
+      sectionIdx: 0,
+      movesLeft: TEST_SONG.sections[0].movesLimit,
+      goals: structuredClone(TEST_SONG.sections[0].goals),
+      chillBpm: 96,
+      haptics: "soft",
+      combo: 0,
+      selected: null,
+      pointerStart: null,
+      busy: false,
+      grid: [],
+      quantizer: null,
+      loopTimer: null,
+      nextBeatTime: 0,
+      beatStep: 0,
+      lastPulseTime: -99,
+      lastVibratedStep: -1,
+    };
+
+    function createGrid() {
+      const grid = [];
+      for (let r = 0; r < ROWS; r++) {
+        const row = [];
+        for (let c = 0; c < COLS; c++) {
+          let part = PARTS[Math.floor(Math.random() * PARTS.length)];
+          while (
+            (c >= 2 && row[c-1].part === part && row[c-2].part === part) ||
+            (r >= 2 && grid[r-1][c].part === part && grid[r-2][c].part === part)
+          ) {
+            part = PARTS[Math.floor(Math.random() * PARTS.length)];
+          }
+          const isAccent = (r === 2 && (c === 1 || c === 4)) || (r === 4 && c === 3);
+          row.push({ r, c, part, special: "none", floor: isAccent ? "accent" : "normal" });
+        }
+        grid.push(row);
+      }
+      return grid;
+    }
+
+    function renderBoard(clearedSet = new Set()) {
+      const el = document.getElementById("grid");
+      el.innerHTML = "";
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = state.grid[r][c];
+          const div = document.createElement("div");
+          div.className = "cell" + (cell.floor === "accent" ? " accent" : "");
+          if (state.selected && state.selected.r === r && state.selected.c === c) div.classList.add("selected");
+          if (clearedSet.has(`${r},${c}`)) div.classList.add("pop");
+
+          const piece = document.createElement("div");
+          piece.className = `piece ${cell.part}` + (cell.special !== "none" ? ` special-${cell.special}` : "");
+          piece.innerHTML = `<span>${PART_LABELS[cell.part]}</span>`;
+          div.appendChild(piece);
+
+          div.addEventListener("pointerdown", (e) => {
+            if (state.busy) return;
+            state.pointerStart = { r, c, x: e.clientX, y: e.clientY };
+          });
+          div.addEventListener("pointerup", (e) => {
+            if (state.busy || !state.pointerStart) return;
+            const dx = e.clientX - state.pointerStart.x;
+            const dy = e.clientY - state.pointerStart.y;
+            const start = state.pointerStart;
+            state.pointerStart = null;
+            if (Math.hypot(dx, dy) > 22) {
+              const dr = Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0;
+              const dc = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0;
+              trySwap(start, { r: start.r + dr, c: start.c + dc });
+            } else if (!state.selected) {
+              state.selected = { r, c };
+              renderBoard();
+            } else {
+              const prev = state.selected;
+              state.selected = null;
+              if (Math.abs(prev.r - r) + Math.abs(prev.c - c) === 1) {
+                trySwap(prev, { r, c });
+              } else {
+                renderBoard();
+              }
+            }
+          });
+          el.appendChild(div);
+        }
+      }
+    }
+
+    function renderStatus() {
+      const panel = document.getElementById("statusPanel");
+      if (state.mode === "stage") {
+        const sec = TEST_SONG.sections[state.sectionIdx];
+        const goalsHtml = state.goals.map(g => {
+          const label = g.type === "clear_accent" ? "アクセント床" : PART_LABELS[g.part];
+          return `<span>${label}: <b>${g.currentCount}</b>/${g.targetCount}</span>`;
+        }).join(" / ");
+        panel.innerHTML = `
+          <div class="row">
+            <b>${TEST_SONG.title} - ${sec.label} (${state.sectionIdx + 1}/${TEST_SONG.sections.length})</b>
+            <span>残り <b>${state.movesLeft}</b> 手</span>
+          </div>
+          <div class="row">${goalsHtml}</div>
+        `;
+      } else {
+        const layerBtns = PARTS.map(p => {
+          const on = synth.layers[p];
+          return `<button data-layer="${p}" class="${on ? "active" : "off"}">${PART_LABELS[p]}</button>`;
+        }).join("");
+        panel.innerHTML = `
+          <div class="row">
+            <label>BPM: <b id="bpmVal">${state.chillBpm}</b>
+              <input id="bpmRange" type="range" min="75" max="125" value="${state.chillBpm}" />
+            </label>
+            <select id="hapticsSel">
+              <option value="off" ${state.haptics === "off" ? "selected" : ""}>振動:OFF</option>
+              <option value="soft" ${state.haptics === "soft" ? "selected" : ""}>振動:弱</option>
+              <option value="medium" ${state.haptics === "medium" ? "selected" : ""}>振動:中</option>
+            </select>
+          </div>
+          <div class="layers">${layerBtns}</div>
+        `;
+        panel.querySelector("#bpmRange").addEventListener("input", (e) => {
+          state.chillBpm = Number(e.target.value);
+          panel.querySelector("#bpmVal").textContent = state.chillBpm;
+          if (state.quantizer && synth.ctx) state.quantizer.setBpm(state.chillBpm, synth.now());
+        });
+        panel.querySelector("#hapticsSel").addEventListener("change", (e) => {
+          state.haptics = e.target.value;
+        });
+        panel.querySelectorAll("[data-layer]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const p = btn.dataset.layer;
+            synth.setLayer(p, !synth.layers[p]);
+            renderStatus();
+          });
+        });
+      }
+    }
+
+    function setToast(msg) { document.getElementById("toast").textContent = msg; }
+
+    async function trySwap(a, b) {
+      if (b.r < 0 || b.r >= ROWS || b.c < 0 || b.c >= COLS) return;
+      state.busy = true;
+      const tmp = state.grid[a.r][a.c].part;
+      state.grid[a.r][a.c].part = state.grid[b.r][b.c].part;
+      state.grid[b.r][b.c].part = tmp;
+
+      const clusters = detectMatches(state.grid);
+      if (clusters.length === 0) {
+        state.grid[b.r][b.c].part = state.grid[a.r][a.c].part;
+        state.grid[a.r][a.c].part = tmp;
+        renderBoard();
+        setToast("マッチなし");
+        state.busy = false;
+        return;
+      }
+
+      if (state.mode === "stage") state.movesLeft = Math.max(0, state.movesLeft - 1);
+      state.combo = 0;
+      await resolveLoop(clusters);
+      checkStageProgress();
+      renderStatus();
+      renderBoard();
+      state.busy = false;
+    }
+
+    async function resolveLoop(initialClusters) {
+      let clusters = initialClusters;
+      const nowSec = synth.now();
+      while (clusters.length > 0) {
+        state.combo++;
+        const cleared = new Set();
+        let dominantPart = clusters[0].part;
+
+        for (const cl of clusters) {
+          dominantPart = cl.part;
+          const isLine = cl.suggestedSpecial === "line_h" || cl.suggestedSpecial === "line_v";
+          cl.cells.forEach(({ r, c }, idx) => {
+            const cell = state.grid[r][c];
+            cleared.add(`${r},${c}`);
+            updateGoals(cell);
+            if (state.quantizer) {
+              const ev = state.quantizer.quantize({
+                part: cell.part,
+                comboIndex: state.combo + idx,
+                special: cl.suggestedSpecial,
+                accent: cell.floor === "accent",
+                triggeredAtSec: synth.now() || nowSec,
+                arpeggioStep: isLine ? idx : 0,
+              });
+              if (ev) synth.play(ev);
+            }
+          });
+        }
+
+        document.documentElement.style.setProperty("--beat-color", PART_COLORS[dominantPart]);
+        state.lastPulseTime = synth.now();
+        renderBoard(cleared);
+        setToast(`Combo x${state.combo}`);
+        await new Promise(r => setTimeout(r, 170));
+
+        for (let c = 0; c < COLS; c++) {
+          const remaining = [];
+          for (let r = ROWS - 1; r >= 0; r--) {
+            if (!cleared.has(`${r},${c}`)) remaining.push(state.grid[r][c].part);
+          }
+          for (let r = ROWS - 1; r >= 0; r--) {
+            const idx = ROWS - 1 - r;
+            state.grid[r][c].part = idx < remaining.length
+              ? remaining[idx]
+              : PARTS[Math.floor(Math.random() * PARTS.length)];
+          }
+        }
+        renderBoard();
+        await new Promise(r => setTimeout(r, 120));
+        clusters = detectMatches(state.grid);
+      }
+      document.getElementById("telemetry").textContent =
+        `Sync: ${state.quantizer ? state.quantizer.syncRate() : "--"}% | Combo: ${state.combo}`;
+    }
+
+    function updateGoals(cell) {
+      if (state.mode !== "stage") return;
+      for (const g of state.goals) {
+        if (g.type === "clear_part" && g.part === cell.part) g.currentCount = Math.min(g.targetCount, g.currentCount + 1);
+        if (g.type === "clear_accent" && cell.floor === "accent") g.currentCount = Math.min(g.targetCount, g.currentCount + 1);
+      }
+    }
+
+    function checkStageProgress() {
+      if (state.mode !== "stage") return;
+      const done = state.goals.every(g => g.currentCount >= g.targetCount);
+      if (done) {
+        if (state.sectionIdx + 1 < TEST_SONG.sections.length) {
+          state.sectionIdx++;
+          const next = TEST_SONG.sections[state.sectionIdx];
+          state.movesLeft = next.movesLimit;
+          state.goals = structuredClone(next.goals);
+          setToast(`次のセクション: ${next.label}`);
+        } else {
+          setToast("曲完成！チルモードも解放");
+        }
+      } else if (state.movesLeft <= 0) {
+        const cur = TEST_SONG.sections[state.sectionIdx];
+        state.movesLeft = cur.movesLimit;
+        state.goals = structuredClone(cur.goals);
+        setToast("即リトライ！");
+      }
+    }
+
+    function startAccompaniment() {
+      if (state.loopTimer) clearInterval(state.loopTimer);
+      const ctx = synth.ctx;
+      if (!ctx) return;
+      state.quantizer = new EighthNoteQuantizer(
+        state.mode === "chill" ? state.chillBpm : TEST_SONG.bpm,
+        TEST_SONG.scale,
+        ctx.currentTime
+      );
+      state.nextBeatTime = ctx.currentTime + 0.05;
+      state.beatStep = 0;
+
+      state.loopTimer = setInterval(() => {
+        const stepSec = state.quantizer.stepSec();
+        state.quantizer.setBpm(state.mode === "chill" ? state.chillBpm : TEST_SONG.bpm, ctx.currentTime);
+        while (state.nextBeatTime < ctx.currentTime + 0.1) {
+          const step = state.beatStep % 8;
+          if (state.mode === "chill") {
+            if (step === 0 || step === 4) {
+              synth.play({ part: "drum", scheduledAtSec: state.nextBeatTime, syncRating: "hit", accent: step === 0, midiNote: 36 });
+            }
+            const bassDeg = [0, null, null, 7, 0, null, 5, 7][step];
+            if (bassDeg !== null) {
+              synth.play({ part: "bass", scheduledAtSec: state.nextBeatTime, syncRating: "hit", accent: step === 0, midiNote: 48 + bassDeg });
+            }
+          }
+          if (step === 0 || step === 4) {
+            state.lastPulseTime = state.nextBeatTime;
+            if (state.haptics !== "off" && navigator.vibrate && state.lastVibratedStep !== state.beatStep) {
+              state.lastVibratedStep = state.beatStep;
+              navigator.vibrate(state.haptics === "soft" ? (step === 0 ? 12 : 6) : (step === 0 ? 22 : 12));
+            }
+          }
+          state.nextBeatTime += stepSec;
+          state.beatStep++;
+        }
+      }, 25);
+    }
+
+    function animateFrame() {
+      const now = synth.now();
+      const age = Math.max(0, now - state.lastPulseTime);
+      const raw = Math.max(0, 1 - age / 0.18);
+      document.documentElement.style.setProperty("--beat-intensity", (raw * raw).toFixed(3));
+      requestAnimationFrame(animateFrame);
+    }
+
+    document.getElementById("btnAudio").addEventListener("click", async () => {
+      await synth.unlock();
+      startAccompaniment();
+      setToast("音声＆同期スタート");
+    });
+    document.getElementById("btnMute").addEventListener("click", (e) => {
+      const next = !synth.muted;
+      synth.setMuted(next);
+      e.target.textContent = next ? "🔇" : "🔊";
+    });
+    document.getElementById("btnModeStage").addEventListener("click", () => {
+      state.mode = "stage";
+      document.getElementById("btnModeStage").classList.add("active");
+      document.getElementById("btnModeChill").classList.remove("active");
+      renderStatus();
+      if (synth.ctx) startAccompaniment();
+    });
+    document.getElementById("btnModeChill").addEventListener("click", () => {
+      state.mode = "chill";
+      document.getElementById("btnModeChill").classList.add("active");
+      document.getElementById("btnModeStage").classList.remove("active");
+      renderStatus();
+      if (synth.ctx) startAccompaniment();
+    });
+
+    state.grid = createGrid();
+    renderStatus();
+    renderBoard();
+    requestAnimationFrame(animateFrame);
+  </script>
+</body>
+</html>
