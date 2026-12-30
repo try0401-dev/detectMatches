@@ -1,0 +1,23 @@
+{
+  "name": "Melodic Drop",
+  "short_name": "MelodicDrop",
+  "description": "音・リズム同期型の6×7 3マッチパズル（ステージ／チル）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#161822",
+  "theme_color": "#161822",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
