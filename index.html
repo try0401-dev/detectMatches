@@ -292,8 +292,90 @@
       font-size: 13px;
     }
     .modal-head { display: flex; justify-content: space-between; align-items: center; }
-    .modal-head h2 { margin: 0; font-size: 16px;
-     subdivision: 8,
+    .modal-head h2 { margin: 0; font-size: 16px; }
+    .help-list { margin: 0; padding-left: 18px; display: grid; gap: 7px; }
+
+    footer {
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .toast { color: var(--melody); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="mode-switch">
+        <button id="btnModeStage" class="active">ステージ</button>
+        <button id="btnModeChill">チル</button>
+      </div>
+      <div class="row" style="gap:4px;">
+        <button id="btnHelp" type="button">？</button>
+        <button id="btnAudio" type="button">▶ 音開始</button>
+        <button id="btnMute" type="button">🔊</button>
+      </div>
+    </header>
+
+    <section class="status-bar" id="statusPanel"></section>
+
+    <div class="legend-bar" aria-label="ピース凡例">
+      <span class="legend-item"><i class="legend-swatch drum"></i>ドラム</span>
+      <span class="legend-item"><i class="legend-swatch bass"></i>ベース</span>
+      <span class="legend-item"><i class="legend-swatch melody"></i>メロディ</span>
+      <span class="legend-item"><i class="legend-swatch chord"></i>コード</span>
+    </div>
+
+    <div class="board-frame" id="boardFrame">
+      <div class="beat-bar" id="beatBar" aria-hidden="true">
+        <span class="beat-dot"></span>
+        <span class="beat-dot"></span>
+        <span class="beat-dot"></span>
+        <span class="beat-dot"></span>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <footer>
+      <span id="telemetry">Sync: --% | Combo: 0</span>
+      <span class="toast" id="toast">タップ/スワイプで入替</span>
+    </footer>
+  </div>
+
+  <div class="modal hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="helpTitle">遊び方ガイド</h2>
+        <button id="btnCloseHelp" type="button">閉じる</button>
+      </div>
+      <ul class="help-list">
+        <li><strong>基本：</strong>隣同士を入れ替えて3つ以上揃えると消えて音が鳴ります。</li>
+        <li><strong>パート：</strong>赤四角＝ドラム / 緑三角＝ベース / 黄丸＝メロディ / 紫六角＝コード。</li>
+        <li><strong>アクセント床（♪点線）：</strong>上で消すと音が強調され、課題やSyncが進みます。</li>
+        <li><strong>特殊ピース：</strong>白く光る記号付き。4直線＝ライン（↔/↕）、L・T交差＝ボム（✦）、5直線＝クロス（✚）、6以上＝カラーボム（★）。特殊同士の入替で合成発動！</li>
+        <li><strong>モード：</strong>ステージ（課題クリア）／チル（BPM・パート調整・エンドレス）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const ROWS = 8;
+    const COLS = 7;
+    const PARTS = ["drum", "bass", "melody", "chord"];
+    const PART_LABELS = { drum: "ドラム", bass: "ベース", melody: "メロディ", chord: "コード", fx: "FX" };
+
+    const TEST_SONG = {
+      id: "track_01_sunrise",
+      title: "Track 01 / Morning Pulse",
+      bpm: 100,
+      scale: [0, 2, 4, 7, 9, 12],
+      subdivision: 8,
       sections: [
         {
           id: "sec_intro",
@@ -494,7 +576,6 @@
       loopTimer: null,
       nextBeatTime: 0,
       beatStep: 0,
-      lastPulseTime: -99,
       lastVibratedStep: -1,
       hintPair: null,
       hintTimer: null,
@@ -512,7 +593,7 @@
           ) {
             part = PARTS[Math.floor(Math.random() * PARTS.length)];
           }
-          const isAccent = (r === 2 && (c === 1 || c === 4)) || (r === 4 && c === 3);
+          const isAccent = (r === 2 && (c === 1 || c === 5)) || (r === 5 && c === 3);
           row.push({ r, c, part, special: "none", floor: isAccent ? "accent" : "normal" });
         }
         grid.push(row);
@@ -537,7 +618,14 @@
     }
 
     function renderBoard(opts = {}) {
-      const { matchedSet = new Set(), popSet = new Set(), rejectSet = new Set(), landSet = new Set() } = opts;
+      const {
+        matchedSet = new Set(),
+        popSet = new Set(),
+        rejectSet = new Set(),
+        landSet = new Set(),
+        fxLineSet = new Set(),
+        fxBombSet = new Set(),
+      } = opts;
       const el = document.getElementById("grid");
       el.innerHTML = "";
       const hintKeys = new Set();
@@ -558,11 +646,22 @@
           if (matchedSet.has(key)) div.classList.add("matched");
           if (landSet.has(key)) div.classList.add("land");
           if (popSet.has(key)) div.classList.add("pop");
+          if (fxLineSet.has(key)) {
+            div.classList.add("fx-line");
+            const fx = document.createElement("div");
+            fx.className = "cell-fx";
+            div.appendChild(fx);
+          }
+          if (fxBombSet.has(key)) {
+            div.classList.add("fx-bomb");
+            const fx = document.createElement("div");
+            fx.className = "cell-fx";
+            div.appendChild(fx);
+          }
 
           const piece = document.createElement("div");
           piece.className = `piece ${cell.part}` + (cell.special !== "none" ? ` special-${cell.special}` : "");
           if (cell.special !== "none") piece.dataset.special = cell.special;
-          piece.innerHTML = `<span>${PART_LABELS[cell.part]}</span>`;
           div.appendChild(piece);
           el.appendChild(div);
         }
@@ -622,12 +721,19 @@
 
     function setToast(msg) { document.getElementById("toast").textContent = msg; }
 
+    function triggerBoardComboFx() {
+      const frame = document.getElementById("boardFrame");
+      frame.classList.remove("fx-combo");
+      void frame.offsetWidth;
+      frame.classList.add("fx-combo");
+    }
+
     async function ensureAudioStarted() {
       await synth.unlock();
       if (!state.loopTimer) startAccompaniment();
     }
 
-    function expandSpecialTile(r, c, toClear, visitedSpecials) {
+    function expandSpecialTile(r, c, toClear, visitedSpecials, fxLineSet, fxBombSet) {
       const key = `${r},${c}`;
       if (visitedSpecials.has(key)) return;
       const cell = state.grid[r][c];
@@ -637,22 +743,24 @@
       toClear.add(key);
 
       if (sp === "line_h") {
-        for (let cc = 0; cc < COLS; cc++) toClear.add(`${r},${cc}`);
+        for (let cc = 0; cc < COLS; cc++) { toClear.add(`${r},${cc}`); fxLineSet?.add(`${r},${cc}`); }
       } else if (sp === "line_v") {
-        for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${c}`);
+        for (let rr = 0; rr < ROWS; rr++) { toClear.add(`${rr},${c}`); fxLineSet?.add(`${rr},${c}`); }
       } else if (sp === "cross") {
-        for (let cc = 0; cc < COLS; cc++) toClear.add(`${r},${cc}`);
-        for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${c}`);
+        for (let cc = 0; cc < COLS; cc++) { toClear.add(`${r},${cc}`); fxLineSet?.add(`${r},${cc}`); }
+        for (let rr = 0; rr < ROWS; rr++) { toClear.add(`${rr},${c}`); fxLineSet?.add(`${rr},${c}`); }
       } else if (sp === "bomb") {
         for (let rr = Math.max(0, r - 1); rr <= Math.min(ROWS - 1, r + 1); rr++) {
           for (let cc = Math.max(0, c - 1); cc <= Math.min(COLS - 1, c + 1); cc++) {
-            toClear.add(`${rr},${cc}`);
+            toClear.add(`${rr},${cc}`); fxBombSet?.add(`${rr},${cc}`);
           }
         }
       } else if (sp === "color" || sp === "fever") {
         for (let rr = 0; rr < ROWS; rr++) {
           for (let cc = 0; cc < COLS; cc++) {
-            if (state.grid[rr][cc].part === cell.part) toClear.add(`${rr},${cc}`);
+            if (state.grid[rr][cc].part === cell.part) {
+              toClear.add(`${rr},${cc}`); fxBombSet?.add(`${rr},${cc}`);
+            }
           }
         }
       }
@@ -660,12 +768,12 @@
       for (const k of [...toClear]) {
         const [rr, cc] = k.split(",").map(Number);
         if (state.grid[rr][cc].special !== "none" && !visitedSpecials.has(k)) {
-          expandSpecialTile(rr, cc, toClear, visitedSpecials);
+          expandSpecialTile(rr, cc, toClear, visitedSpecials, fxLineSet, fxBombSet);
         }
       }
     }
 
-    function expandSpecialSwap(a, b, toClear) {
+    function expandSpecialSwap(a, b, toClear, fxLineSet, fxBombSet) {
       const ca = state.grid[a.r][a.c];
       const cb = state.grid[b.r][b.c];
       const sa = ca.special;
@@ -677,7 +785,7 @@
       const isLine = (s) => s === "line_h" || s === "line_v";
 
       if (isColor(sa) && isColor(sb)) {
-        for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) toClear.add(`${r},${c}`);
+        for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { toClear.add(`${r},${c}`); fxBombSet.add(`${r},${c}`); }
         return true;
       }
       if (isColor(sa) || isColor(sb)) {
@@ -688,13 +796,14 @@
           for (let c = 0; c < COLS; c++) {
             if (state.grid[r][c].part === targetPart) {
               toClear.add(`${r},${c}`);
+              fxBombSet.add(`${r},${c}`);
               if (isLine(otherCell.special)) {
-                for (let cc = 0; cc < COLS; cc++) toClear.add(`${r},${cc}`);
-                for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${c}`);
+                for (let cc = 0; cc < COLS; cc++) { toClear.add(`${r},${cc}`); fxLineSet.add(`${r},${cc}`); }
+                for (let rr = 0; rr < ROWS; rr++) { toClear.add(`${rr},${c}`); fxLineSet.add(`${rr},${c}`); }
               } else if (otherCell.special === "bomb") {
                 for (let rr = Math.max(0, r - 1); rr <= Math.min(ROWS - 1, r + 1); rr++) {
                   for (let cc = Math.max(0, c - 1); cc <= Math.min(COLS - 1, c + 1); cc++) {
-                    toClear.add(`${rr},${cc}`);
+                    toClear.add(`${rr},${cc}`); fxBombSet.add(`${rr},${cc}`);
                   }
                 }
               }
@@ -706,20 +815,20 @@
       if (sa === "bomb" && sb === "bomb") {
         for (let rr = Math.max(0, b.r - 2); rr <= Math.min(ROWS - 1, b.r + 2); rr++) {
           for (let cc = Math.max(0, b.c - 2); cc <= Math.min(COLS - 1, b.c + 2); cc++) {
-            toClear.add(`${rr},${cc}`);
+            toClear.add(`${rr},${cc}`); fxBombSet.add(`${rr},${cc}`);
           }
         }
         return true;
       }
       if (isLine(sa) && isLine(sb)) {
-        for (let cc = 0; cc < COLS; cc++) toClear.add(`${b.r},${cc}`);
-        for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${b.c}`);
+        for (let cc = 0; cc < COLS; cc++) { toClear.add(`${b.r},${cc}`); fxLineSet.add(`${b.r},${cc}`); }
+        for (let rr = 0; rr < ROWS; rr++) { toClear.add(`${rr},${b.c}`); fxLineSet.add(`${rr},${b.c}`); }
         return true;
       }
       if ((isLine(sa) && sb === "bomb") || (isLine(sb) && sa === "bomb")) {
         for (let d = -1; d <= 1; d++) {
-          if (b.r + d >= 0 && b.r + d < ROWS) for (let cc = 0; cc < COLS; cc++) toClear.add(`${b.r + d},${cc}`);
-          if (b.c + d >= 0 && b.c + d < COLS) for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${b.c + d}`);
+          if (b.r + d >= 0 && b.r + d < ROWS) for (let cc = 0; cc < COLS; cc++) { toClear.add(`${b.r + d},${cc}`); fxLineSet.add(`${b.r + d},${cc}`); }
+          if (b.c + d >= 0 && b.c + d < COLS) for (let rr = 0; rr < ROWS; rr++) { toClear.add(`${rr},${b.c + d}`); fxLineSet.add(`${rr},${b.c + d}`); }
         }
         return true;
       }
@@ -737,7 +846,9 @@
       [cellA.special, cellB.special] = [cellB.special, cellA.special];
 
       const comboClear = new Set();
-      const didCombo = expandSpecialSwap(a, b, comboClear);
+      const fxLineSet = new Set();
+      const fxBombSet = new Set();
+      const didCombo = expandSpecialSwap(a, b, comboClear, fxLineSet, fxBombSet);
       const clusters = detectMatches(state.grid);
 
       if (!didCombo && clusters.length === 0) {
@@ -759,9 +870,10 @@
         const visitedSpecials = new Set();
         for (const k of [...comboClear]) {
           const [rr, cc] = k.split(",").map(Number);
-          expandSpecialTile(rr, cc, comboClear, visitedSpecials);
+          expandSpecialTile(rr, cc, comboClear, visitedSpecials, fxLineSet, fxBombSet);
         }
-        renderBoard({ matchedSet: comboClear });
+        triggerBoardComboFx();
+        renderBoard({ matchedSet: comboClear, fxLineSet, fxBombSet });
         setToast("合成ギミック発動！");
         if (state.quantizer) {
           const ev = state.quantizer.quantize({
@@ -775,7 +887,7 @@
           });
           if (ev) synth.play(ev);
         }
-        await sleep(260);
+        await sleep(300);
         for (const k of comboClear) {
           const [rr, cc] = k.split(",").map(Number);
           updateGoals(state.grid[rr][cc]);
@@ -828,17 +940,17 @@
       while (clusters.length > 0) {
         state.combo++;
         const nowSec = synth.now();
-        let dominantPart = clusters[0].part;
 
         for (let ci = 0; ci < clusters.length; ci++) {
           const cl = clusters[ci];
-          dominantPart = cl.part;
           const matchedSet = new Set();
+          const fxLineSet = new Set();
+          const fxBombSet = new Set();
           const visitedSpecials = new Set();
 
           for (const { r, c } of cl.cells) {
             matchedSet.add(`${r},${c}`);
-            expandSpecialTile(r, c, matchedSet, visitedSpecials);
+            expandSpecialTile(r, c, matchedSet, visitedSpecials, fxLineSet, fxBombSet);
           }
 
           let spawnCoord = null;
@@ -849,7 +961,8 @@
             matchedSet.delete(`${spawnCoord.r},${spawnCoord.c}`);
           }
 
-          renderBoard({ matchedSet });
+          if (visitedSpecials.size > 0) triggerBoardComboFx();
+          renderBoard({ matchedSet, fxLineSet, fxBombSet });
           setToast(state.combo > 1 ? `連鎖 Combo x${state.combo}` : `Combo x${state.combo}`);
 
           const isLine = cl.suggestedSpecial === "line_h" || cl.suggestedSpecial === "line_v";
@@ -872,7 +985,7 @@
             }
           });
 
-          await sleep(240);
+          await sleep(280);
 
           for (const k of matchedSet) {
             const [r, c] = k.split(",").map(Number);
@@ -888,8 +1001,6 @@
           await sleep(160);
         }
 
-        document.documentElement.style.setProperty("--beat-color", PART_COLORS[dominantPart]);
-        state.lastPulseTime = synth.now();
         clusters = detectMatches(state.grid);
       }
 
@@ -1001,25 +1112,14 @@
               synth.play({ part: "bass", scheduledAtSec: state.nextBeatTime, syncRating: "hit", accent: step === 0, midiNote: 48 + bassDeg });
             }
           }
-          if (step === 0 || step === 4) {
-            state.lastPulseTime = state.nextBeatTime;
-            if (state.haptics !== "off" && navigator.vibrate && state.lastVibratedStep !== state.beatStep) {
-              state.lastVibratedStep = state.beatStep;
-              navigator.vibrate(state.haptics === "soft" ? (step === 0 ? 12 : 6) : (step === 0 ? 22 : 12));
-            }
+          if ((step === 0 || step === 4) && state.haptics !== "off" && navigator.vibrate && state.lastVibratedStep !== state.beatStep) {
+            state.lastVibratedStep = state.beatStep;
+            navigator.vibrate(state.haptics === "soft" ? (step === 0 ? 12 : 6) : (step === 0 ? 22 : 12));
           }
           state.nextBeatTime += stepSec;
           state.beatStep++;
         }
       }, 25);
-    }
-
-    function animateFrame() {
-      const now = synth.now();
-      const age = Math.max(0, now - state.lastPulseTime);
-      const raw = Math.max(0, 1 - age / 0.18);
-      document.documentElement.style.setProperty("--beat-intensity", (raw * raw).toFixed(3));
-      requestAnimationFrame(animateFrame);
     }
 
     const gridEl = document.getElementById("grid");
@@ -1092,7 +1192,6 @@
     renderStatus();
     renderBoard();
     resetHintTimer();
-    requestAnimationFrame(animateFrame);
   </script>
 </body>
 </html>
