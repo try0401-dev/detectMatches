@@ -93,6 +93,28 @@
     .layers { display: flex; gap: 6px; flex-wrap: wrap; }
     .layers button.off { opacity: 0.38; text-decoration: line-through; }
 
+    .beat-bar {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .beat-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: #334155;
+      transition: transform 90ms ease, background 90ms ease;
+    }
+
+    .beat-dot.is-active {
+      background: var(--melody);
+      transform: scale(1.35);
+      box-shadow: 0 0 8px rgba(255, 209, 102, 0.75);
+    }
+
     .board-frame {
       position: relative;
       background: #121520;
@@ -121,9 +143,47 @@
 
     .cell:nth-child(even) { background: var(--cell-b); }
     .cell:nth-child(odd) { background: var(--cell-a); }
-    .cell.accent { outline: 2px dashed rgba(255, 209, 102, 0.72); outline-offset: -3px; }
+    .cell.accent { outline: 2px dashed rgba(255, 209, 102, 0.78); outline-offset: -3px; }
+    .cell.accent::before {
+      content: "♪";
+      position: absolute;
+      top: 2px;
+      right: 4px;
+      font-size: 9px;
+      color: var(--melody);
+      opacity: 0.85;
+      pointer-events: none;
+    }
     .cell.selected { transform: scale(0.92); box-shadow: inset 0 0 0 2px #fff; }
+    .cell.reject { animation: rejectShake 190ms ease-in-out; }
+    .cell.hint .piece { animation: hintGlow 900ms ease-in-out infinite; }
+    .cell.matched .piece {
+      animation: matchPulse 260ms ease-out forwards;
+      box-shadow: 0 0 0 3px #fff, 0 0 18px rgba(255, 255, 255, 0.9);
+      z-index: 3;
+    }
+    .cell.land .piece { animation: landBounce 220ms cubic-bezier(.2,1.3,.4,1); }
     .cell.pop { transform: scale(1.2); opacity: 0; }
+
+    @keyframes rejectShake {
+      0%, 100% { transform: translateX(0); }
+      35% { transform: translateX(-6px); }
+      70% { transform: translateX(6px); }
+    }
+    @keyframes hintGlow {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.45); }
+    }
+    @keyframes matchPulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.18); }
+      100% { transform: scale(0.18); opacity: 0; }
+    }
+    @keyframes landBounce {
+      0% { transform: translateY(-28%) scaleY(1.12); }
+      70% { transform: translateY(4%) scaleY(0.88); }
+      100% { transform: translateY(0) scaleY(1); }
+    }
 
     .piece {
       width: 72%;
@@ -133,6 +193,7 @@
       font-size: 11px;
       font-weight: 700;
       color: #121520;
+      position: relative;
     }
     .piece.drum { background: var(--drum); border-radius: 8px; }
     .piece.bass { background: var(--bass); clip-path: polygon(0 0, 100% 0, 50% 100%); padding-bottom: 8px; }
@@ -141,17 +202,63 @@
     .piece.fx { background: var(--fx); transform: rotate(45deg); border-radius: 4px; }
     .piece.fx span { transform: rotate(-45deg); }
 
-    .piece.special-line_h::after,
-    .piece.special-line_v::after,
-    .piece.special-bomb::after,
-    .piece.special-fever::after {
+    .piece[data-special]::after {
       position: absolute;
-      inset: 2px;
+      inset: -2px;
       border-radius: 8px;
       border: 2px solid #fff;
       pointer-events: none;
-      content: "";
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      color: #fff;
+      text-shadow: 0 1px 3px #000;
+      background: rgba(0, 0, 0, 0.25);
     }
+    .piece.special-line_h::after { content: "↔"; }
+    .piece.special-line_v::after { content: "↕"; }
+    .piece.special-bomb::after { content: "✦"; }
+    .piece.special-cross::after { content: "✚"; }
+    .piece.special-color::after,
+    .piece.special-fever::after { content: "★"; }
+
+    .modal.hidden { display: none; }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.68);
+      display: grid;
+      place-items: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-card {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 14px;
+      padding: 16px;
+      max-width: 420px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; }
+    .modal-head h2 { margin: 0; font-size: 16px; }
+    .help-list { margin: 0; padding-left: 18px; display: grid; gap: 7px; }
+    .tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #121520;
+    }
+    .tag.dr { background: var(--drum); }
+    .tag.ba { background: var(--bass); }
+    .tag.me { background: var(--melody); }
+    .tag.ch { background: var(--chord); color: #fff; }
 
     footer {
       background: var(--panel);
@@ -171,18 +278,25 @@
   <div class="app">
     <header>
       <div class="mode-switch">
-        <button id="btnModeStage" class="active">① ステージ</button>
-        <button id="btnModeChill">③ チル</button>
+        <button id="btnModeStage" class="active">ステージ</button>
+        <button id="btnModeChill">チル</button>
       </div>
       <div class="row" style="gap:4px;">
-        <button id="btnAudio">▶ 音開始</button>
-        <button id="btnMute">🔊</button>
+        <button id="btnHelp" type="button">？</button>
+        <button id="btnAudio" type="button">▶ 音開始</button>
+        <button id="btnMute" type="button">🔊</button>
       </div>
     </header>
 
     <section class="status-bar" id="statusPanel"></section>
 
     <div class="board-frame" id="boardFrame">
+      <div class="beat-bar" id="beatBar" aria-hidden="true">
+        <span class="beat-dot"></span>
+        <span class="beat-dot"></span>
+        <span class="beat-dot"></span>
+        <span class="beat-dot"></span>
+      </div>
       <div class="grid" id="grid"></div>
     </div>
 
@@ -190,6 +304,27 @@
       <span id="telemetry">Sync: --% | Combo: 0</span>
       <span class="toast" id="toast">タップ/スワイプで入替</span>
     </footer>
+  </div>
+
+  <div class="modal hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="helpTitle">遊び方ガイド</h2>
+        <button id="btnCloseHelp" type="button">閉じる</button>
+      </div>
+      <ul class="help-list">
+        <li><strong>基本：</strong>隣同士を入れ替えて3つ以上揃えると消えて音が鳴ります。</li>
+        <li><strong>パート：</strong>
+          <span class="tag dr">DR</span>ドラム
+          <span class="tag ba">BA</span>ベース
+          <span class="tag me">ME</span>メロディ
+          <span class="tag ch">CH</span>コード
+        </li>
+        <li><strong>アクセント床（♪点線）：</strong>上で消すと音が強調され、課題やSyncが進みます。</li>
+        <li><strong>特殊ピース：</strong>4直線＝ライン（↔/↕）、L・T交差＝ボム（✦）、5直線＝クロス（✚）、6以上＝カラーボム（★）。特殊同士の入替で合成発動！</li>
+        <li><strong>モード：</strong>ステージ（課題クリア）／チル（BPM・パート調整・エンドレス）。</li>
+      </ul>
+    </div>
   </div>
 
   <script>
@@ -233,6 +368,8 @@
       ],
     };
 
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
     class MinimalSynthEngine {
       constructor() {
         this.ctx = null;
@@ -262,28 +399,28 @@
       play(ev) {
         if (!this.ctx || !this.master || this.muted || !this.layers[ev.part]) return;
         const t = Math.max(this.ctx.currentTime, ev.scheduledAtSec);
-        const boost = (ev.accent ? 1.25 : 1) * (ev.syncRating === "hit" ? 1.1 : 0.85);
+        const boost = (ev.accent ? 1.25 : 1) * (ev.syncRating === "hit" ? 1.1 : 0.85) * (ev.specialBoost || 1);
         if (ev.part === "drum") {
           const osc = this.ctx.createOscillator();
           const g = this.ctx.createGain();
           osc.frequency.setValueAtTime(140, t);
           osc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
           g.gain.setValueAtTime(0.001, t);
-          g.gain.linearRampToValueAtTime(0.45 * boost, t + 0.005);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          g.gain.linearRampToValueAtTime(Math.min(0.7, 0.45 * boost), t + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
           osc.connect(g); g.connect(this.master);
-          osc.start(t); osc.stop(t + 0.2);
+          osc.start(t); osc.stop(t + 0.22);
         } else {
           const freq = 440 * Math.pow(2, (ev.midiNote - 69) / 12);
           const osc = this.ctx.createOscillator();
           const g = this.ctx.createGain();
-          osc.type = ev.part === "bass" ? "triangle" : ev.part === "chord" ? "sine" : "sine";
+          osc.type = ev.part === "bass" ? "triangle" : "sine";
           osc.frequency.setValueAtTime(freq, t);
           g.gain.setValueAtTime(0.001, t);
-          g.gain.linearRampToValueAtTime((ev.part === "bass" ? 0.26 : 0.2) * boost, t + 0.012);
-          g.gain.exponentialRampToValueAtTime(0.001, t + (ev.part === "chord" ? 0.42 : 0.22));
+          g.gain.linearRampToValueAtTime(Math.min(0.45, (ev.part === "bass" ? 0.26 : 0.2) * boost), t + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, t + (ev.part === "chord" ? 0.45 : 0.25));
           osc.connect(g); g.connect(this.master);
-          osc.start(t); osc.stop(t + 0.45);
+          osc.start(t); osc.stop(t + 0.48);
         }
       }
     }
@@ -309,8 +446,9 @@
         const raw = ev.triggeredAtSec + (ev.arpeggioStep || 0) * step * 0.5;
         const slot = Math.ceil(Math.max(0, raw - this.anchorSec) / step);
         const scheduledAtSec = this.anchorSec + slot * step;
+        const maxVoices = ev.isComboSpecial ? 3 : 5;
         const used = this.slotVoices.get(slot) || 0;
-        if (used >= 5) return null;
+        if (used >= maxVoices) return null;
         this.slotVoices.set(slot, used + 1);
         const syncRating = Math.abs(scheduledAtSec - raw) <= 0.08 ? "hit" : "soft_snap";
         this.total++;
@@ -381,7 +519,11 @@
             q.push([nr, nc]);
           }
         }
-        const suggestedSpecial = maxRun >= 5 ? "fever" : (hasH && hasV) ? "bomb" : hasH ? "line_v" : hasV ? "line_h" : "none";
+        let suggestedSpecial = "none";
+        if (cells.length >= 6) suggestedSpecial = "color";
+        else if (hasH && hasV) suggestedSpecial = "bomb";
+        else if (maxRun >= 5) suggestedSpecial = "cross";
+        else if (maxRun === 4) suggestedSpecial = hasH ? "line_h" : "line_v";
         clusters.push({ part: info.part, cells, suggestedSpecial });
       }
       return clusters;
@@ -397,7 +539,7 @@
       haptics: "soft",
       combo: 0,
       selected: null,
-      pointerStart: null,
+      pointerDown: null,
       busy: false,
       grid: [],
       quantizer: null,
@@ -406,6 +548,8 @@
       beatStep: 0,
       lastPulseTime: -99,
       lastVibratedStep: -1,
+      hintPair: null,
+      hintTimer: null,
     };
 
     function createGrid() {
@@ -428,49 +572,50 @@
       return grid;
     }
 
-    function renderBoard(clearedSet = new Set()) {
+    function setBeatDots(stepIndex) {
+      const dots = document.querySelectorAll("#beatBar .beat-dot");
+      dots.forEach((d, i) => d.classList.toggle("is-active", i === (stepIndex % 4)));
+    }
+
+    function resetHintTimer() {
+      state.hintPair = null;
+      if (state.hintTimer) clearTimeout(state.hintTimer);
+      state.hintTimer = setTimeout(() => {
+        if (!state.busy) {
+          state.hintPair = findHintPair(state.grid);
+          renderBoard();
+        }
+      }, 5000);
+    }
+
+    function renderBoard(opts = {}) {
+      const { matchedSet = new Set(), popSet = new Set(), rejectSet = new Set(), landSet = new Set() } = opts;
       const el = document.getElementById("grid");
       el.innerHTML = "";
+      const hintKeys = new Set();
+      if (state.hintPair) {
+        hintKeys.add(`${state.hintPair[0][0]},${state.hintPair[0][1]}`);
+        hintKeys.add(`${state.hintPair[1][0]},${state.hintPair[1][1]}`);
+      }
+
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
           const cell = state.grid[r][c];
+          const key = `${r},${c}`;
           const div = document.createElement("div");
           div.className = "cell" + (cell.floor === "accent" ? " accent" : "");
           if (state.selected && state.selected.r === r && state.selected.c === c) div.classList.add("selected");
-          if (clearedSet.has(`${r},${c}`)) div.classList.add("pop");
+          if (rejectSet.has(key)) div.classList.add("reject");
+          if (hintKeys.has(key)) div.classList.add("hint");
+          if (matchedSet.has(key)) div.classList.add("matched");
+          if (landSet.has(key)) div.classList.add("land");
+          if (popSet.has(key)) div.classList.add("pop");
 
           const piece = document.createElement("div");
           piece.className = `piece ${cell.part}` + (cell.special !== "none" ? ` special-${cell.special}` : "");
+          if (cell.special !== "none") piece.dataset.special = cell.special;
           piece.innerHTML = `<span>${PART_LABELS[cell.part]}</span>`;
           div.appendChild(piece);
-
-          div.addEventListener("pointerdown", (e) => {
-            if (state.busy) return;
-            state.pointerStart = { r, c, x: e.clientX, y: e.clientY };
-          });
-          div.addEventListener("pointerup", (e) => {
-            if (state.busy || !state.pointerStart) return;
-            const dx = e.clientX - state.pointerStart.x;
-            const dy = e.clientY - state.pointerStart.y;
-            const start = state.pointerStart;
-            state.pointerStart = null;
-            if (Math.hypot(dx, dy) > 22) {
-              const dr = Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0;
-              const dc = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0;
-              trySwap(start, { r: start.r + dr, c: start.c + dc });
-            } else if (!state.selected) {
-              state.selected = { r, c };
-              renderBoard();
-            } else {
-              const prev = state.selected;
-              state.selected = null;
-              if (Math.abs(prev.r - r) + Math.abs(prev.c - c) === 1) {
-                trySwap(prev, { r, c });
-              } else {
-                renderBoard();
-              }
-            }
-          });
           el.appendChild(div);
         }
       }
@@ -529,85 +674,327 @@
 
     function setToast(msg) { document.getElementById("toast").textContent = msg; }
 
+    async function ensureAudioStarted() {
+      await synth.unlock();
+      if (!state.loopTimer) startAccompaniment();
+    }
+
+    function expandSpecialTile(r, c, toClear, visitedSpecials) {
+      const key = `${r},${c}`;
+      if (visitedSpecials.has(key)) return;
+      const cell = state.grid[r][c];
+      const sp = cell.special;
+      if (!sp || sp === "none") return;
+      visitedSpecials.add(key);
+      toClear.add(key);
+
+      if (sp === "line_h") {
+        for (let cc = 0; cc < COLS; cc++) toClear.add(`${r},${cc}`);
+      } else if (sp === "line_v") {
+        for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${c}`);
+      } else if (sp === "cross") {
+        for (let cc = 0; cc < COLS; cc++) toClear.add(`${r},${cc}`);
+        for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${c}`);
+      } else if (sp === "bomb") {
+        for (let rr = Math.max(0, r - 1); rr <= Math.min(ROWS - 1, r + 1); rr++) {
+          for (let cc = Math.max(0, c - 1); cc <= Math.min(COLS - 1, c + 1); cc++) {
+            toClear.add(`${rr},${cc}`);
+          }
+        }
+      } else if (sp === "color" || sp === "fever") {
+        for (let rr = 0; rr < ROWS; rr++) {
+          for (let cc = 0; cc < COLS; cc++) {
+            if (state.grid[rr][cc].part === cell.part) toClear.add(`${rr},${cc}`);
+          }
+        }
+      }
+
+      for (const k of [...toClear]) {
+        const [rr, cc] = k.split(",").map(Number);
+        if (state.grid[rr][cc].special !== "none" && !visitedSpecials.has(k)) {
+          expandSpecialTile(rr, cc, toClear, visitedSpecials);
+        }
+      }
+    }
+
+    function expandSpecialSwap(a, b, toClear) {
+      const ca = state.grid[a.r][a.c];
+      const cb = state.grid[b.r][b.c];
+      const sa = ca.special;
+      const sb = cb.special;
+      const isSpecial = (s) => s && s !== "none";
+      if (!isSpecial(sa) && !isSpecial(sb)) return false;
+
+      const isColor = (s) => s === "color" || s === "fever";
+      const isLine = (s) => s === "line_h" || s === "line_v";
+
+      if (isColor(sa) && isColor(sb)) {
+        for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) toClear.add(`${r},${c}`);
+        return true;
+      }
+      if (isColor(sa) || isColor(sb)) {
+        const colorCell = isColor(sa) ? ca : cb;
+        const otherCell = isColor(sa) ? cb : ca;
+        const targetPart = isSpecial(otherCell.special) ? otherCell.part : colorCell.part;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (state.grid[r][c].part === targetPart) {
+              toClear.add(`${r},${c}`);
+              if (isLine(otherCell.special)) {
+                for (let cc = 0; cc < COLS; cc++) toClear.add(`${r},${cc}`);
+                for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${c}`);
+              } else if (otherCell.special === "bomb") {
+                for (let rr = Math.max(0, r - 1); rr <= Math.min(ROWS - 1, r + 1); rr++) {
+                  for (let cc = Math.max(0, c - 1); cc <= Math.min(COLS - 1, c + 1); cc++) {
+                    toClear.add(`${rr},${cc}`);
+                  }
+                }
+              }
+            }
+          }
+        }
+        return true;
+      }
+      if (sa === "bomb" && sb === "bomb") {
+        for (let rr = Math.max(0, b.r - 2); rr <= Math.min(ROWS - 1, b.r + 2); rr++) {
+          for (let cc = Math.max(0, b.c - 2); cc <= Math.min(COLS - 1, b.c + 2); cc++) {
+            toClear.add(`${rr},${cc}`);
+          }
+        }
+        return true;
+      }
+      if (isLine(sa) && isLine(sb)) {
+        for (let cc = 0; cc < COLS; cc++) toClear.add(`${b.r},${cc}`);
+        for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${b.c}`);
+        return true;
+      }
+      if ((isLine(sa) && sb === "bomb") || (isLine(sb) && sa === "bomb")) {
+        for (let d = -1; d <= 1; d++) {
+          if (b.r + d >= 0 && b.r + d < ROWS) for (let cc = 0; cc < COLS; cc++) toClear.add(`${b.r + d},${cc}`);
+          if (b.c + d >= 0 && b.c + d < COLS) for (let rr = 0; rr < ROWS; rr++) toClear.add(`${rr},${b.c + d}`);
+        }
+        return true;
+      }
+      return false;
+    }
+
     async function trySwap(a, b) {
       if (b.r < 0 || b.r >= ROWS || b.c < 0 || b.c >= COLS) return;
       state.busy = true;
-      const tmp = state.grid[a.r][a.c].part;
-      state.grid[a.r][a.c].part = state.grid[b.r][b.c].part;
-      state.grid[b.r][b.c].part = tmp;
+      resetHintTimer();
 
+      const cellA = state.grid[a.r][a.c];
+      const cellB = state.grid[b.r][b.c];
+      [cellA.part, cellB.part] = [cellB.part, cellA.part];
+      [cellA.special, cellB.special] = [cellB.special, cellA.special];
+
+      const comboClear = new Set();
+      const didCombo = expandSpecialSwap(a, b, comboClear);
       const clusters = detectMatches(state.grid);
-      if (clusters.length === 0) {
-        state.grid[b.r][b.c].part = state.grid[a.r][a.c].part;
-        state.grid[a.r][a.c].part = tmp;
-        renderBoard();
+
+      if (!didCombo && clusters.length === 0) {
+        [cellA.part, cellB.part] = [cellB.part, cellA.part];
+        [cellA.special, cellB.special] = [cellB.special, cellA.special];
+        renderBoard({ rejectSet: new Set([`${a.r},${a.c}`, `${b.r},${b.c}`]) });
         setToast("マッチなし");
+        await sleep(200);
+        renderBoard();
         state.busy = false;
         return;
       }
 
       if (state.mode === "stage") state.movesLeft = Math.max(0, state.movesLeft - 1);
       state.combo = 0;
-      await resolveLoop(clusters);
+
+      if (didCombo) {
+        state.combo = 1;
+        const visitedSpecials = new Set();
+        for (const k of [...comboClear]) {
+          const [rr, cc] = k.split(",").map(Number);
+          expandSpecialTile(rr, cc, comboClear, visitedSpecials);
+        }
+        renderBoard({ matchedSet: comboClear });
+        setToast("合成ギミック発動！");
+        if (state.quantizer) {
+          const ev = state.quantizer.quantize({
+            part: cellB.part,
+            comboIndex: 1,
+            special: "cross",
+            accent: true,
+            triggeredAtSec: synth.now(),
+            isComboSpecial: true,
+            specialBoost: 1.35,
+          });
+          if (ev) synth.play(ev);
+        }
+        await sleep(260);
+        for (const k of comboClear) {
+          const [rr, cc] = k.split(",").map(Number);
+          updateGoals(state.grid[rr][cc]);
+          state.grid[rr][cc].special = "none";
+        }
+        applyGravity(comboClear);
+        await sleep(180);
+        const nextClusters = detectMatches(state.grid);
+        if (nextClusters.length > 0) await resolveLoop(nextClusters);
+      } else {
+        await resolveLoop(clusters, b);
+      }
+
+      if (!hasValidMove(state.grid)) {
+        shuffleBoard();
+        setToast("シャッフル！");
+        await sleep(260);
+      }
+
       checkStageProgress();
       renderStatus();
       renderBoard();
       state.busy = false;
     }
 
-    async function resolveLoop(initialClusters) {
+    function applyGravity(clearedSet) {
+      const landed = new Set();
+      for (let c = 0; c < COLS; c++) {
+        const survivors = [];
+        for (let r = ROWS - 1; r >= 0; r--) {
+          if (!clearedSet.has(`${r},${c}`)) survivors.push(state.grid[r][c]);
+        }
+        for (let r = ROWS - 1; r >= 0; r--) {
+          const idx = ROWS - 1 - r;
+          if (idx < survivors.length) {
+            state.grid[r][c].part = survivors[idx].part;
+            state.grid[r][c].special = survivors[idx].special;
+          } else {
+            state.grid[r][c].part = PARTS[Math.floor(Math.random() * PARTS.length)];
+            state.grid[r][c].special = "none";
+            landed.add(`${r},${c}`);
+          }
+        }
+      }
+      renderBoard({ landSet: landed });
+    }
+
+    async function resolveLoop(initialClusters, preferredAnchor = null) {
       let clusters = initialClusters;
-      const nowSec = synth.now();
       while (clusters.length > 0) {
         state.combo++;
-        const cleared = new Set();
+        const nowSec = synth.now();
         let dominantPart = clusters[0].part;
 
-        for (const cl of clusters) {
+        for (let ci = 0; ci < clusters.length; ci++) {
+          const cl = clusters[ci];
           dominantPart = cl.part;
+          const matchedSet = new Set();
+          const visitedSpecials = new Set();
+
+          for (const { r, c } of cl.cells) {
+            matchedSet.add(`${r},${c}`);
+            expandSpecialTile(r, c, matchedSet, visitedSpecials);
+          }
+
+          let spawnCoord = null;
+          if (cl.suggestedSpecial !== "none") {
+            spawnCoord = (preferredAnchor && cl.cells.some(p => p.r === preferredAnchor.r && p.c === preferredAnchor.c))
+              ? preferredAnchor
+              : cl.cells[Math.floor(cl.cells.length / 2)];
+            matchedSet.delete(`${spawnCoord.r},${spawnCoord.c}`);
+          }
+
+          renderBoard({ matchedSet });
+          setToast(state.combo > 1 ? `連鎖 Combo x${state.combo}` : `Combo x${state.combo}`);
+
           const isLine = cl.suggestedSpecial === "line_h" || cl.suggestedSpecial === "line_v";
-          cl.cells.forEach(({ r, c }, idx) => {
+          const sampleCells = [...matchedSet].slice(0, 4);
+          sampleCells.forEach((k, idx) => {
+            const [r, c] = k.split(",").map(Number);
             const cell = state.grid[r][c];
-            cleared.add(`${r},${c}`);
-            updateGoals(cell);
             if (state.quantizer) {
               const ev = state.quantizer.quantize({
                 part: cell.part,
-                comboIndex: state.combo + idx,
+                comboIndex: state.combo + ci + idx,
                 special: cl.suggestedSpecial,
                 accent: cell.floor === "accent",
-                triggeredAtSec: synth.now() || nowSec,
+                triggeredAtSec: nowSec,
                 arpeggioStep: isLine ? idx : 0,
+                isComboSpecial: cl.suggestedSpecial !== "none",
+                specialBoost: cl.suggestedSpecial !== "none" ? 1.2 : 1,
               });
               if (ev) synth.play(ev);
             }
           });
+
+          await sleep(240);
+
+          for (const k of matchedSet) {
+            const [r, c] = k.split(",").map(Number);
+            updateGoals(state.grid[r][c]);
+            state.grid[r][c].special = "none";
+          }
+          if (spawnCoord) {
+            state.grid[spawnCoord.r][spawnCoord.c].part = cl.part;
+            state.grid[spawnCoord.r][spawnCoord.c].special = cl.suggestedSpecial;
+          }
+
+          applyGravity(matchedSet);
+          await sleep(160);
         }
 
         document.documentElement.style.setProperty("--beat-color", PART_COLORS[dominantPart]);
         state.lastPulseTime = synth.now();
-        renderBoard(cleared);
-        setToast(`Combo x${state.combo}`);
-        await new Promise(r => setTimeout(r, 170));
-
-        for (let c = 0; c < COLS; c++) {
-          const remaining = [];
-          for (let r = ROWS - 1; r >= 0; r--) {
-            if (!cleared.has(`${r},${c}`)) remaining.push(state.grid[r][c].part);
-          }
-          for (let r = ROWS - 1; r >= 0; r--) {
-            const idx = ROWS - 1 - r;
-            state.grid[r][c].part = idx < remaining.length
-              ? remaining[idx]
-              : PARTS[Math.floor(Math.random() * PARTS.length)];
-          }
-        }
-        renderBoard();
-        await new Promise(r => setTimeout(r, 120));
         clusters = detectMatches(state.grid);
       }
+
       document.getElementById("telemetry").textContent =
         `Sync: ${state.quantizer ? state.quantizer.syncRate() : "--"}% | Combo: ${state.combo}`;
+    }
+
+    function hasValidMove(board) {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          for (const [dr, dc] of [[1, 0], [0, 1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= ROWS || nc >= COLS) continue;
+            if (board[r][c].special !== "none" || board[nr][nc].special !== "none") return true;
+            [board[r][c].part, board[nr][nc].part] = [board[nr][nc].part, board[r][c].part];
+            const ok = detectMatches(board).length > 0;
+            [board[r][c].part, board[nr][nc].part] = [board[nr][nc].part, board[r][c].part];
+            if (ok) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function findHintPair(board) {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          for (const [dr, dc] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+            [board[r][c].part, board[nr][nc].part] = [board[nr][nc].part, board[r][c].part];
+            const ok = detectMatches(board).length > 0;
+            [board[r][c].part, board[nr][nc].part] = [board[nr][nc].part, board[r][c].part];
+            if (ok) return [[r, c], [nr, nc]];
+          }
+        }
+      }
+      return null;
+    }
+
+    function shuffleBoard() {
+      const parts = [];
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) parts.push(state.grid[r][c].part);
+      for (let tries = 0; tries < 20; tries++) {
+        for (let i = parts.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [parts[i], parts[j]] = [parts[j], parts[i]];
+        }
+        let idx = 0;
+        for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) state.grid[r][c].part = parts[idx++];
+        if (detectMatches(state.grid).length === 0 && hasValidMove(state.grid)) return;
+      }
+      state.grid = createGrid();
     }
 
     function updateGoals(cell) {
@@ -656,6 +1043,7 @@
         state.quantizer.setBpm(state.mode === "chill" ? state.chillBpm : TEST_SONG.bpm, ctx.currentTime);
         while (state.nextBeatTime < ctx.currentTime + 0.1) {
           const step = state.beatStep % 8;
+          if (step % 2 === 0) setBeatDots((step / 2) % 4);
           if (state.mode === "chill") {
             if (step === 0 || step === 4) {
               synth.play({ part: "drum", scheduledAtSec: state.nextBeatTime, syncRating: "hit", accent: step === 0, midiNote: 36 });
@@ -686,9 +1074,50 @@
       requestAnimationFrame(animateFrame);
     }
 
+    const gridEl = document.getElementById("grid");
+    gridEl.addEventListener("pointerdown", async (e) => {
+      if (state.busy) return;
+      await ensureAudioStarted();
+      resetHintTimer();
+      const rect = gridEl.getBoundingClientRect();
+      const c = Math.min(COLS - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * COLS)));
+      const r = Math.min(ROWS - 1, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * ROWS)));
+      state.pointerDown = { r, c, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    });
+
+    gridEl.addEventListener("pointerup", (e) => {
+      if (state.busy || !state.pointerDown || e.pointerId !== state.pointerDown.pointerId) return;
+      const start = state.pointerDown;
+      state.pointerDown = null;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+
+      if (Math.hypot(dx, dy) > 22) {
+        const dr = Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0;
+        const dc = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0;
+        state.selected = null;
+        trySwap(start, { r: start.r + dr, c: start.c + dc });
+      } else if (!state.selected) {
+        state.selected = { r: start.r, c: start.c };
+        renderBoard();
+      } else {
+        const prev = state.selected;
+        state.selected = null;
+        if (Math.abs(prev.r - start.r) + Math.abs(prev.c - start.c) === 1) {
+          trySwap(prev, { r: start.r, c: start.c });
+        } else {
+          renderBoard();
+        }
+      }
+    });
+
+    const helpModal = document.getElementById("helpModal");
+    document.getElementById("btnHelp").addEventListener("click", () => helpModal.classList.remove("hidden"));
+    document.getElementById("btnCloseHelp").addEventListener("click", () => helpModal.classList.add("hidden"));
+    helpModal.addEventListener("click", (e) => { if (e.target === helpModal) helpModal.classList.add("hidden"); });
+
     document.getElementById("btnAudio").addEventListener("click", async () => {
-      await synth.unlock();
-      startAccompaniment();
+      await ensureAudioStarted();
       setToast("音声＆同期スタート");
     });
     document.getElementById("btnMute").addEventListener("click", (e) => {
@@ -714,6 +1143,7 @@
     state.grid = createGrid();
     renderStatus();
     renderBoard();
+    resetHintTimer();
     requestAnimationFrame(animateFrame);
   </script>
 </body>
